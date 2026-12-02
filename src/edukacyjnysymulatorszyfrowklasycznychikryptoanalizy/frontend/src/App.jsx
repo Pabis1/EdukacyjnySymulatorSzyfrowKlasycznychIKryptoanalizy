@@ -421,19 +421,20 @@ function CaesarSimulator({
 
     const activeLang = languages.find((l) => l.code === language) || FALLBACK_LANGUAGES[0];
     const maxShift = Math.max(1, activeLang.alphabet_len - 1);
+    const clampedShift = Math.max(-maxShift, Math.min(maxShift, Number(shift)));
     const modeConfig = MODES[mode];
 
-    useEffect(() => {
-        if (Number(shift) > maxShift) {
-            setShift(maxShift);
-        } else if (Number(shift) < -maxShift) {
-            setShift(-maxShift);
-        }
-    }, [maxShift, shift]);
+    const hasText = Boolean(text.trim());
+    const displayResult = hasText ? result : '';
+    const displayCipherPackage = hasText ? cipherPackage : null;
+    const displayError = hasText ? error : '';
 
     const handleTextChange = (newText) => {
         onTextChange(newText);
         if (!newText.trim()) {
+            setResult('');
+            setCipherPackage(null);
+            setError('');
             onCiphertextChange('');
         } else if (mode === 'decrypt') {
             onCiphertextChange(newText, 'caesar');
@@ -442,9 +443,6 @@ function CaesarSimulator({
 
     useEffect(() => {
         if (!text.trim()) {
-            setResult('');
-            setCipherPackage(null);
-            setError('');
             return;
         }
 
@@ -460,7 +458,7 @@ function CaesarSimulator({
                     },
                     body: JSON.stringify({
                         text: text,
-                        shift: Number(shift),
+                        shift: clampedShift,
                         language: language,
                     }),
                     signal: controller.signal,
@@ -494,16 +492,16 @@ function CaesarSimulator({
             clearTimeout(timer);
             controller.abort();
         };
-    }, [text, shift, mode, language, onCiphertextChange]);
+    }, [text, clampedShift, mode, language, onCiphertextChange]);
 
     const handleUseResult = () => {
-        onTextChange(result);
+        onTextChange(displayResult);
         setMode(mode === 'encrypt' ? 'decrypt' : 'encrypt');
     };
 
     const handleCopy = () => {
-        if (result) {
-            navigator.clipboard.writeText(result);
+        if (displayResult) {
+            navigator.clipboard.writeText(displayResult);
             setCopied(true);
             setTimeout(() => setCopied(false), 2000);
         }
@@ -599,8 +597,8 @@ function CaesarSimulator({
                                     <label className="label" htmlFor="caesar-shift">
                                         Klucz przesunięcia ({activeLang.name})
                                     </label>
-                                    <span className="shift-value" title={`Klucz: ${shift}`}>
-                                        {formatCaesarShift(shift, mode)}
+                                    <span className="shift-value" title={`Klucz: ${clampedShift}`}>
+                                        {formatCaesarShift(clampedShift, mode)}
                                     </span>
                                 </div>
                                 <input
@@ -609,7 +607,7 @@ function CaesarSimulator({
                                     type="range"
                                     min={-maxShift}
                                     max={maxShift}
-                                    value={shift}
+                                    value={clampedShift}
                                     onChange={(e) => setShift(Number(e.target.value))}
                                 />
                                 <div className="range-scale" aria-hidden="true">
@@ -619,9 +617,9 @@ function CaesarSimulator({
                                 </div>
                             </div>
 
-                            {error && (
+                            {displayError && (
                                 <div className="error" role="alert">
-                                    {error}
+                                    {displayError}
                                 </div>
                             )}
                         </div>
@@ -631,12 +629,12 @@ function CaesarSimulator({
                                 <label className="label">
                                     {modeConfig.outputLabel}
                                 </label>
-                                {result && (
+                                {displayResult && (
                                     <div className="result__actions">
                                         <button
                                             type="button"
                                             className="link-button link-button--analyze"
-                                            onClick={() => onGoToAnalysis(mode === 'encrypt' ? result : text, 'caesar')}
+                                            onClick={() => onGoToAnalysis(mode === 'encrypt' ? displayResult : text, 'caesar')}
                                         >
                                             Analiza
                                         </button>
@@ -663,25 +661,25 @@ function CaesarSimulator({
                             </div>
 
                             <HighlightedResultBox
-                                result={result}
-                                cipherPackage={cipherPackage}
+                                result={displayResult}
+                                cipherPackage={displayCipherPackage}
                                 placeholder="Wynik pojawi się tutaj automatycznie podczas pisania..."
                                 highlightSpaces={highlightSpaces}
                             />
 
-                            {cipherPackage?.metadata && (
+                            {displayCipherPackage?.metadata && (
                                 <div className="metadata-bar">
                                     <span className="metadata-badge">
-                                        Szyfr: <strong>{cipherPackage.metadata.cipher_type}</strong>
+                                        Szyfr: <strong>{displayCipherPackage.metadata.cipher_type}</strong>
                                     </span>
                                     <span className="metadata-badge">
                                         Język: <strong>{activeLang.name}</strong>
                                     </span>
                                     <span className="metadata-badge">
-                                        Przesunięcie: <strong>{formatCaesarShift(cipherPackage.metadata.shift, cipherPackage.metadata.mode)}</strong>
+                                        Przesunięcie: <strong>{formatCaesarShift(displayCipherPackage.metadata.shift, displayCipherPackage.metadata.mode)}</strong>
                                     </span>
                                     <span className="metadata-badge">
-                                        Alfabet: <strong>{cipherPackage.metadata.alphabet_len} znaków</strong>
+                                        Alfabet: <strong>{displayCipherPackage.metadata.alphabet_len} znaków</strong>
                                     </span>
                                 </div>
                             )}
@@ -689,13 +687,13 @@ function CaesarSimulator({
                     </main>
 
                     <CaesarShiftVisualizer
-                        shift={shift}
+                        shift={clampedShift}
                         mode={mode}
                         alphabet={activeLang.alphabet}
                         languageName={activeLang.name}
                     />
 
-                    <StepsVisualization cipherPackage={cipherPackage} />
+                    <StepsVisualization cipherPackage={displayCipherPackage} />
                 </div>
             </div>
         </div>
@@ -1056,10 +1054,19 @@ function PlayfairSimulator({
     const [highlightSpaces, setHighlightSpaces] = useState(true);
 
     const modeConfig = MODES[mode];
+    const hasText = Boolean(text.trim());
+    const displayResult = hasText ? result : '';
+    const displayCipherPackage = hasText ? cipherPackage : null;
+    const displayError = hasText ? error : '';
+    const displayActiveStepIndex = hasText ? activeStepIndex : null;
 
     const handleTextChange = (newText) => {
         onTextChange(newText);
         if (!newText.trim()) {
+            setResult('');
+            setCipherPackage(null);
+            setError('');
+            setActiveStepIndex(null);
             onCiphertextChange('');
         } else if (mode === 'decrypt') {
             onCiphertextChange(newText, 'playfair');
@@ -1068,10 +1075,6 @@ function PlayfairSimulator({
 
     useEffect(() => {
         if (!text.trim()) {
-            setResult('');
-            setCipherPackage(null);
-            setError('');
-            setActiveStepIndex(null);
             return;
         }
 
@@ -1125,13 +1128,13 @@ function PlayfairSimulator({
     }, [text, keyword, mode, onCiphertextChange]);
 
     const handleUseResult = () => {
-        onTextChange(result);
+        onTextChange(displayResult);
         setMode(mode === 'encrypt' ? 'decrypt' : 'encrypt');
     };
 
     const handleCopy = () => {
-        if (result) {
-            navigator.clipboard.writeText(result);
+        if (displayResult) {
+            navigator.clipboard.writeText(displayResult);
             setCopied(true);
             setTimeout(() => setCopied(false), 2000);
         }
@@ -1147,9 +1150,9 @@ function PlayfairSimulator({
         )
     );
 
-    const matrix1D = cipherPackage?.metadata?.matrix_1d || buildLocalPlayfairMatrix(keyword);
-    const activeStep = activeStepIndex !== null && cipherPackage?.steps?.[activeStepIndex]
-        ? cipherPackage.steps[activeStepIndex]
+    const matrix1D = displayCipherPackage?.metadata?.matrix_1d || buildLocalPlayfairMatrix(keyword);
+    const activeStep = displayActiveStepIndex !== null && displayCipherPackage?.steps?.[displayActiveStepIndex]
+        ? displayCipherPackage.steps[displayActiveStepIndex]
         : null;
 
     return (
@@ -1271,9 +1274,9 @@ function PlayfairSimulator({
                                 </span>
                             </div>
 
-                            {error && (
+                            {displayError && (
                                 <div className="error" role="alert">
-                                    {error}
+                                    {displayError}
                                 </div>
                             )}
                         </div>
@@ -1283,12 +1286,12 @@ function PlayfairSimulator({
                                 <label className="label">
                                     {modeConfig.outputLabel}
                                 </label>
-                                {result && (
+                                {displayResult && (
                                     <div className="result__actions">
                                         <button
                                             type="button"
                                             className="link-button link-button--analyze"
-                                            onClick={() => onGoToAnalysis(mode === 'encrypt' ? result : text, 'playfair', 'en')}
+                                            onClick={() => onGoToAnalysis(mode === 'encrypt' ? displayResult : text, 'playfair', 'en')}
                                         >
                                             Analiza
                                         </button>
@@ -1311,12 +1314,12 @@ function PlayfairSimulator({
                             </div>
 
                             <HighlightedResultBox
-                                result={result}
-                                cipherPackage={cipherPackage}
+                                result={displayResult}
+                                cipherPackage={displayCipherPackage}
                                 placeholder="Wynik digramów Playfair pojawi się tutaj automatycznie..."
                             />
 
-                            {result && droppedChars.length > 0 && (
+                            {displayResult && droppedChars.length > 0 && (
                                 <div className="unmodified-legend">
                                     <span className="unmodified-legend__dot" />
                                     <span>
@@ -1326,16 +1329,16 @@ function PlayfairSimulator({
                                 </div>
                             )}
 
-                            {cipherPackage?.metadata && (
+                            {displayCipherPackage?.metadata && (
                                 <div className="metadata-bar">
                                     <span className="metadata-badge">
                                         Szyfr: <strong>Playfair (5×5)</strong>
                                     </span>
                                     <span className="metadata-badge">
-                                        Klucz siatki: <strong>{cipherPackage.metadata.keyword || '(alfabetyczny)'}</strong>
+                                        Klucz siatki: <strong>{displayCipherPackage.metadata.keyword || '(alfabetyczny)'}</strong>
                                     </span>
                                     <span className="metadata-badge">
-                                        Liczba par: <strong>{cipherPackage.steps.length}</strong>
+                                        Liczba par: <strong>{displayCipherPackage.steps.length}</strong>
                                     </span>
                                 </div>
                             )}
@@ -1396,7 +1399,7 @@ function PlayfairSimulator({
                                 </ul>
                                 {activeStep && (
                                     <div className="hovered-match-badge" style={{ marginTop: '10px' }}>
-                                        Aktywny digram #{activeStepIndex + 1}: <strong>{activeStep.input_char}</strong> → <strong>{activeStep.output_char}</strong> ({activeStep.operation_details.rule_applied})
+                                        Aktywny digram #{displayActiveStepIndex + 1}: <strong>{activeStep.input_char}</strong> → <strong>{activeStep.output_char}</strong> ({activeStep.operation_details.rule_applied})
                                     </div>
                                 )}
                             </div>
@@ -1404,8 +1407,8 @@ function PlayfairSimulator({
                     </section>
 
                     <StepsVisualization
-                        cipherPackage={cipherPackage}
-                        activeStepIndex={activeStepIndex}
+                        cipherPackage={displayCipherPackage}
+                        activeStepIndex={displayActiveStepIndex}
                         onStepHover={setActiveStepIndex}
                     />
                 </div>
