@@ -191,7 +191,7 @@ function VirtualKeyboard({ languageObj, onInsert, onBackspace, targetLabel = 'Po
     );
 }
 
-// Wyświetlacz wyniku podświetlający na czerwono znaki nieprzesunięte (spacje, interpunkcję, cyfry)
+// Wyświetlacz wyniku oznaczający spacje kropkami oraz podświetlający na czerwono inne znaki nieprzesunięte (interpunkcję, cyfry)
 function HighlightedResultBox({ result, cipherPackage, placeholder, highlightSpaces = true }) {
     if (!result) {
         return (
@@ -212,9 +212,12 @@ function HighlightedResultBox({ result, cipherPackage, placeholder, highlightSpa
         );
     }
 
-    const hasUnmodified = steps.some(
-        (s) => !s.operation_details.is_modified && (highlightSpaces || s.output_char !== ' '),
+    const hasUnmodifiedNonSpace = steps.some(
+        (s) => !s.operation_details.is_modified && s.output_char !== ' ' && s.output_char !== '\n',
     );
+    const hasDotSpaces =
+        highlightSpaces &&
+        steps.some((s) => !s.operation_details.is_modified && s.output_char === ' ');
 
     return (
         <div className="result-rich-wrapper">
@@ -238,7 +241,7 @@ function HighlightedResultBox({ result, cipherPackage, placeholder, highlightSpa
                         return (
                             <span
                                 key={idx}
-                                className="res-char--unmodified res-char--space"
+                                className="res-char--space-dot"
                                 title="Spacja — znak nieprzesunięty (spoza alfabetu)"
                             >
                                 {' '}
@@ -257,10 +260,20 @@ function HighlightedResultBox({ result, cipherPackage, placeholder, highlightSpa
                     );
                 })}
             </div>
-            {hasUnmodified && (
+            {(hasUnmodifiedNonSpace || hasDotSpaces) && (
                 <div className="unmodified-legend">
-                    <span className="unmodified-legend__dot" />
-                    <span>Na czerwono zaznaczono znaki nieprzesunięte (spacje, cyfry, interpunkcja spoza alfabetu).</span>
+                    {hasUnmodifiedNonSpace && (
+                        <span className="unmodified-legend__item">
+                            <span className="unmodified-legend__dot" />
+                            <span>Na czerwono zaznaczono znaki nieprzesunięte (cyfry, interpunkcja spoza alfabetu).</span>
+                        </span>
+                    )}
+                    {hasDotSpaces && (
+                        <span className="unmodified-legend__item">
+                            <span className="unmodified-legend__space-dot" aria-hidden="true">·</span>
+                            <span>Kropką (·) oznaczono spacje (znaki nieprzesunięte).</span>
+                        </span>
+                    )}
                 </div>
             )}
         </div>
@@ -570,7 +583,8 @@ function CaesarSimulator({
                                     onChange={(e) => handleTextChange(e.target.value)}
                                     placeholder={modeConfig.inputPlaceholder}
                                     autoComplete="off"
-                                    spellCheck={false}
+                                    spellCheck={spellCheckEnabled}
+                                    highlightSpaces={mode === 'decrypt' && highlightSpaces}
                                 />
                                 <VirtualKeyboard
                                     languageObj={activeLang}
@@ -893,7 +907,8 @@ function VigenereSimulator({
                                     onChange={(e) => handleTextChange(e.target.value)}
                                     placeholder={modeConfig.inputPlaceholder}
                                     autoComplete="off"
-                                    spellCheck={false}
+                                    spellCheck={spellCheckEnabled}
+                                    highlightSpaces={mode === 'decrypt' && highlightSpaces}
                                 />
                             </div>
 
@@ -1216,7 +1231,8 @@ function PlayfairSimulator({
                                             : 'Wpisz szyfrogram o parzystej liczbie liter A-Z...'
                                     }
                                     autoComplete="off"
-                                    spellCheck={false}
+                                    spellCheck={spellCheckEnabled}
+                                    highlightSpaces={mode === 'decrypt' && highlightSpaces}
                                 />
                             </div>
 

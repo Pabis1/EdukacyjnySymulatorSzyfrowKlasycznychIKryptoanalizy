@@ -1,7 +1,7 @@
 import React, { useRef } from 'react';
 
 /**
- * Pole tekstowe z opcjonalnym podświetlaniem spacji na czerwono w tle.
+ * Pole tekstowe z opcjonalnym oznaczaniem spacji kropkami w tle.
  */
 export default function HighlightableTextarea({
     highlightSpaces = false,
@@ -44,9 +44,9 @@ export default function HighlightableTextarea({
             >
                 {segments.map((part, idx) =>
                     part === ' ' ? (
-                        <mark key={idx} className="red-space-mark">
+                        <span key={idx} className="space-dot-mark">
                             {' '}
-                        </mark>
+                        </span>
                     ) : (
                         <span key={idx} className="highlight-hidden-text">
                             {part}

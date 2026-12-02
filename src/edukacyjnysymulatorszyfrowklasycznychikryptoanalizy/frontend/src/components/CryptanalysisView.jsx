@@ -969,10 +969,16 @@ export default function CryptanalysisView({
                                     </div>
                                 </div>
 
-                                {chartShift > 0 && !isBruteForceBlocked && (
-                                    <div className="chart-shift-preview">
-                                        <span className="formula-label">Podgląd tekstu dla skoku +{chartShift}:</span>
-                                        <div className="chart-shift-preview__text">{liveDecryptedPreview}</div>
+                                {(chartShift > 0 || isMatched) && !isBruteForceBlocked && (
+                                    <div className={`chart-shift-preview ${isMatched ? 'chart-shift-preview--matched' : ''}`}>
+                                        <span className={`formula-label ${isMatched ? 'chart-shift-preview__label--matched' : ''}`}>
+                                            {isMatched
+                                                ? `Dopasowany tekst (${chartShift === 0 ? 'skok 0 — tekst jawny' : `skok +${chartShift}`}):`
+                                                : `Podgląd tekstu dla skoku +${chartShift}:`}
+                                        </span>
+                                        <div className={`chart-shift-preview__text ${isMatched ? 'chart-shift-preview__text--matched' : ''}`}>
+                                            {liveDecryptedPreview}
+                                        </div>
                                     </div>
                                 )}
                             </div>
