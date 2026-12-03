@@ -3,10 +3,10 @@ export const MAX_PLAYFAIR_KEY_LENGTH = 25;
 
 export const NATURAL_FREQUENCIES = {
     pl: {
-        A: 8.91, Ą: 0.99, B: 1.47, C: 3.96, Ć: 0.40, D: 3.25, E: 7.66, Ę: 1.11,
-        F: 0.30, G: 1.42, H: 1.08, I: 8.21, J: 2.28, K: 3.51, L: 2.10, Ł: 1.82,
-        M: 2.80, N: 5.52, Ń: 0.20, O: 7.75, Ó: 0.85, P: 3.13, R: 4.69, S: 4.32,
-        Ś: 0.66, T: 3.98, U: 2.50, W: 4.65, Y: 3.76, Z: 5.64, Ź: 0.06, Ż: 0.83,
+        A: 8.91, 'Ą': 0.99, B: 1.47, C: 3.96, 'Ć': 0.40, D: 3.25, E: 7.66, 'Ę': 1.11,
+        F: 0.30, G: 1.42, H: 1.08, I: 8.21, J: 2.28, K: 3.51, L: 2.10, 'Ł': 1.82,
+        M: 2.80, N: 5.52, 'Ń': 0.20, O: 7.75, 'Ó': 0.85, P: 3.13, R: 4.69, S: 4.32,
+        'Ś': 0.66, T: 3.98, U: 2.50, W: 4.65, Y: 3.76, Z: 5.64, 'Ź': 0.06, 'Ż': 0.83,
     },
     en: {
         A: 8.17, B: 1.49, C: 2.78, D: 4.25, E: 12.70, F: 2.23, G: 2.02, H: 6.09,
@@ -18,18 +18,18 @@ export const NATURAL_FREQUENCIES = {
         A: 6.51, B: 1.89, C: 3.06, D: 5.08, E: 16.40, F: 1.66, G: 3.01, H: 4.58,
         I: 6.55, J: 0.27, K: 1.42, L: 3.44, M: 2.53, N: 9.78, O: 2.59, P: 0.67,
         Q: 0.02, R: 7.00, S: 7.27, T: 6.15, U: 4.17, V: 0.85, W: 1.92, X: 0.03,
-        Y: 0.04, Z: 1.13, Ä: 0.58, Ö: 0.44, Ü: 0.99,
+        Y: 0.04, Z: 1.13, 'Ä': 0.58, 'Ö': 0.44, 'Ü': 0.99,
     },
     es: {
         A: 11.53, B: 2.22, C: 4.02, D: 5.01, E: 12.18, F: 0.69, G: 1.77, H: 0.70,
-        I: 6.25, J: 0.49, K: 0.02, L: 4.97, M: 3.16, N: 6.71, Ñ: 0.31, O: 8.68,
+        I: 6.25, J: 0.49, K: 0.02, L: 4.97, M: 3.16, N: 6.71, 'Ñ': 0.31, O: 8.68,
         P: 2.51, Q: 0.88, R: 6.87, S: 7.98, T: 4.63, U: 2.93, V: 1.14, W: 0.02,
         X: 0.22, Y: 1.01, Z: 0.47,
     },
     el: {
-        Α: 12.20, Β: 0.76, Γ: 1.63, Δ: 1.69, Ε: 9.43, Ζ: 0.33, Η: 4.79, Θ: 1.18,
-        Ι: 9.58, Κ: 3.97, Λ: 2.65, Μ: 3.42, Ν: 6.26, Ξ: 0.44, Ο: 9.74, Π: 4.21,
-        Ρ: 4.35, Σ: 7.45, Τ: 7.95, Υ: 4.04, Φ: 0.79, Χ: 1.29, Ψ: 0.16, Ω: 1.69,
+        'Α': 12.20, 'Β': 0.76, 'Γ': 1.63, 'Δ': 1.69, 'Ε': 9.43, 'Ζ': 0.33, 'Η': 4.79, 'Θ': 1.18,
+        'Ι': 9.58, 'Κ': 3.97, 'Λ': 2.65, 'Μ': 3.42, 'Ν': 6.26, 'Ξ': 0.44, 'Ο': 9.74, 'Π': 4.21,
+        'Ρ': 4.35, 'Σ': 7.45, 'Τ': 7.95, 'Υ': 4.04, 'Φ': 0.79, 'Χ': 1.29, 'Ψ': 0.16, 'Ω': 1.69,
     },
 };
 
@@ -104,7 +104,7 @@ export function computeLocalFrequencyAnalysis(text, langInfo) {
         ioc = Number((sumF / (totalLetters * (totalLetters - 1))).toFixed(4));
     }
 
-    let interpretation = '';
+    let interpretation;
     if (totalLetters < 25) {
         interpretation = 'Krótka próbka tekstu — przy mniejszej liczbie znaków wspomóż się przyciskiem Brute Force z modelem NLTK (dla Cezara) lub przesuwaniem skokowym wykresu.';
     } else if (ioc >= 0.052) {
@@ -218,7 +218,6 @@ export function computeBestFrequencyMatch(analysisData) {
         bestShift: best.shift,
     };
 }
-
 
 export function buildVigenereRankingRows(vigenereBreakData) {
     if (!vigenereBreakData?.candidates) {
