@@ -114,3 +114,11 @@ def test_text_without_letters_gets_uniform_probabilities(models):
 def test_rank_rejects_mismatched_model(models):
     with pytest.raises(ValueError, match="same alphabet"):
         rank_caesar_candidates("ABC", CaesarCipher(), models["en"])
+
+
+def test_letter_frequencies_cover_the_alphabet(models):
+    for code, model in models.items():
+        assert set(model.letter_frequencies) == set(get_language(code).alphabet)
+        assert sum(model.letter_frequencies.values()) == pytest.approx(1)
+        assert all(p > 0 for p in model.letter_frequencies.values())
+    assert max(models["en"].letter_frequencies, key=models["en"].letter_frequencies.get) == "E"

@@ -6,6 +6,7 @@ from edukacyjnysymulatorszyfrowklasycznychikryptoanalizy.backend.types import (
     MAX_BRUTE_FORCE_TEXT_LENGTH,
     MAX_KEYWORD_LENGTH,
     MAX_SHIFT_MAGNITUDE,
+    MAX_VIGENERE_KEY_LENGTH,
 )
 
 
@@ -336,3 +337,97 @@ def test_vigenere_keyword_outside_language_alphabet(client):
     response = client.post("/api/v1/vigenere/encrypt", json={"text": "Καλημέρα", "keyword": "KEY", "language": "el"})
 
     assert response.status_code == 422
+
+
+VIGENERE_BREAK_PLAINTEXT = (
+    "Spotkajmy się jutro rano przy starym moście nad rzeką, tuż obok młyna. Przynieś mapę, latarkę "
+    "i coś ciepłego do picia, bo prognoza zapowiada chłodny wiatr od północy."
+)
+
+
+def test_vigenere_break_recovers_key(client):
+    ciphertext = client.post(
+        "/api/v1/vigenere/encrypt", json={"text": VIGENERE_BREAK_PLAINTEXT, "keyword": "KOT"}
+    ).json()["final_text"]
+
+    response = client.post("/api/v1/vigenere/break", json={"text": ciphertext, "max_key_length": 8})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert (body["language"], body["alphabet_len"]) == ("pl", 32)
+    best = body["candidates"][0]
+    assert (best["key"], best["key_length"], best["text"]) == ("KOT", 3, VIGENERE_BREAK_PLAINTEXT)
+    assert best["probability"] > 0.99
+    assert [c["key_letter"] for c in best["columns"]] == ["K", "O", "T"]
+    assert all(len(c["chi_squared"]) == 32 for c in best["columns"])
+    assert [s["key_length"] for s in body["key_lengths"]] == list(range(1, 9))
+    assert sum(c["probability"] for c in body["candidates"]) + body["not_vigenere_probability"] == pytest.approx(1)
+    assert body["random_ioc"] < body["expected_ioc"]
+    assert body["reliable"] is True
+
+
+def test_vigenere_break_flags_short_text(client):
+    ciphertext = client.post(
+        "/api/v1/vigenere/encrypt", json={"text": "Ala ma kota", "keyword": "KOT"}
+    ).json()["final_text"]
+
+    body = client.post("/api/v1/vigenere/break", json={"text": ciphertext}).json()
+
+    assert body["letter_count"] == 9
+    assert body["reliable"] is False
+
+
+def test_vigenere_break_in_language(client):
+    plaintext = (
+        "Meet me tomorrow morning by the old bridge over the river, right next to the mill. "
+        "Bring the map, a torch and something warm to drink, because the forecast promises a cold wind."
+    )
+    ciphertext = client.post(
+        "/api/v1/vigenere/encrypt", json={"text": plaintext, "keyword": "LEMON", "language": "en"}
+    ).json()["final_text"]
+
+    body = client.post("/api/v1/vigenere/break", json={"text": ciphertext, "language": "en"}).json()
+
+    assert body["candidates"][0]["key"] == "LEMON"
+    assert body["alphabet_len"] == 26
+
+
+def test_vigenere_break_rejects_text_without_letters(client):
+    response = client.post("/api/v1/vigenere/break", json={"text": "123 !?"})
+
+    assert response.status_code == 422
+    assert "liter" in response.json()["detail"]
+
+
+def test_vigenere_break_accepts_text_at_limit(client):
+    response = client.post("/api/v1/vigenere/break", json={"text": "A" * MAX_BRUTE_FORCE_TEXT_LENGTH})
+
+    assert response.status_code == 200
+
+
+def test_vigenere_break_rejects_too_long_text(client):
+    response = client.post("/api/v1/vigenere/break", json={"text": "A" * (MAX_BRUTE_FORCE_TEXT_LENGTH + 1)})
+
+    assert response.status_code == 413
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"text": ""},
+        {},
+        {"text": "ABC", "max_key_length": 0},
+        {"text": "ABC", "max_key_length": MAX_VIGENERE_KEY_LENGTH + 1},
+        {"text": "ABC", "keyword": "KOT"},
+    ],
+)
+def test_vigenere_break_rejects_invalid_payload(client, payload):
+    response = client.post("/api/v1/vigenere/break", json=payload)
+
+    assert response.status_code == 422
+
+
+def test_vigenere_break_unknown_language(client):
+    response = client.post("/api/v1/vigenere/break", json={"text": "ABC", "language": "xx"})
+
+    assert response.status_code == 400

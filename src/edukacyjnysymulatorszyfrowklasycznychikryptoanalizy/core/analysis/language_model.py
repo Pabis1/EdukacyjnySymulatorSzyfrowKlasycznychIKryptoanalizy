@@ -40,6 +40,9 @@ def normalize(text: str, alphabet: str) -> str:
 class CharTrigramModel:
     alphabet: str
     log_probs: dict[str, float]  # trigram 'abc' -> log P(c | ab)
+    # Relative frequency of each alphabet letter among the corpus letters (add-one smoothed, sums to 1).
+    # Used by frequency attacks that look at letters in isolation, e.g. the columns of a Vigenère ciphertext.
+    letter_frequencies: dict[str, float]
 
     @classmethod
     def train(cls, corpus: str, alphabet: str) -> CharTrigramModel:
@@ -67,7 +70,9 @@ class CharTrigramModel:
                     p2 = bigrams[b + c] / bigram_contexts[b] if bigram_contexts[b] else p1
                     p3 = trigrams[ab + c] / trigram_contexts[ab] if trigram_contexts[ab] else p2
                     log_probs[ab + c] = math.log(w3 * p3 + w2 * p2 + w1 * p1)
-        return cls(alphabet=alphabet, log_probs=log_probs)
+        letter_total = sum(unigrams[c] for c in alphabet)
+        letter_frequencies = {c: (unigrams[c] + 1) / (letter_total + len(alphabet)) for c in alphabet}
+        return cls(alphabet=alphabet, log_probs=log_probs, letter_frequencies=letter_frequencies)
 
     @property
     def vocab_size(self) -> int:
