@@ -218,3 +218,64 @@ export function computeBestFrequencyMatch(analysisData) {
         bestShift: best.shift,
     };
 }
+
+
+export function buildVigenereRankingRows(vigenereBreakData) {
+    if (!vigenereBreakData?.candidates) {
+        return [];
+    }
+    const rows = vigenereBreakData.candidates.map((cand) => ({ ...cand, isNotVigenere: false }));
+    const pNotVigenere = vigenereBreakData.not_vigenere_probability;
+    if (typeof pNotVigenere !== 'number') {
+        return rows;
+    }
+    const insertAt = rows.findIndex((row) => row.probability < pNotVigenere);
+    const notVigenereRow = {
+        key_length: null,
+        key: null,
+        text: null,
+        probability: pNotVigenere,
+        columns: [],
+        isNotVigenere: true,
+    };
+    rows.splice(insertAt === -1 ? rows.length : insertAt, 0, notVigenereRow);
+    return rows;
+}
+
+export function buildKeyLengthMetrics(vigenereBreakData) {
+    const items = vigenereBreakData?.key_lengths;
+    if (!items?.length) {
+        return [];
+    }
+    const maxIoc = Math.max(
+        vigenereBreakData.expected_ioc || 0,
+        ...items.map((item) => item.average_ioc),
+        0.0001,
+    );
+    const maxKasiski = Math.max(...items.map((item) => item.kasiski_votes), 0);
+    const bestCandidateLength = vigenereBreakData.candidates?.[0]?.key_length ?? null;
+
+    return items.map((item) => ({
+        ...item,
+        iocPercent: Math.min(100, Math.max(2, (item.average_ioc / maxIoc) * 100)),
+        isPeakKasiski: maxKasiski > 0 && item.kasiski_votes === maxKasiski,
+        isWinningLength: bestCandidateLength === item.key_length,
+    }));
+}
+
+export function getVigenereVerdict(vigenereBreakData, rankingRows, confidenceThreshold = 0.8) {
+    const winner = rankingRows?.[0] ?? null;
+    if (!vigenereBreakData || !winner) {
+        return null;
+    }
+    if (winner.probability < confidenceThreshold) {
+        return { kind: 'uncertain', winner };
+    }
+    if (winner.isNotVigenere) {
+        return { kind: 'not_vigenere', winner };
+    }
+    if (vigenereBreakData.reliable === false) {
+        return { kind: 'unreliable', winner };
+    }
+    return { kind: 'success', winner };
+}
