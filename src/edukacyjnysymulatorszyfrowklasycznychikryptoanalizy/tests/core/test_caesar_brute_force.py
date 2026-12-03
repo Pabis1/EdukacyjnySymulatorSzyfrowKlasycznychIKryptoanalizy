@@ -1,7 +1,6 @@
 import math
 
 import pytest
-
 from core import (
     CaesarCipher,
     CharTrigramModel,
