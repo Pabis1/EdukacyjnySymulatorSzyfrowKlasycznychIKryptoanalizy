@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
     DEFAULT_PLAYFAIR_KEYWORD,
+    buildKeyLengthMetrics,
     buildLocalPlayfairMatrix,
     buildRankingRows,
+    buildVigenereRankingRows,
     computeAutoFitShift,
     computeBestFrequencyMatch,
     computeLocalCaesarBruteForce,
@@ -11,6 +13,7 @@ import {
     decryptWithShiftLocally,
     formatCaesarShift,
     getEffectivePlayfairKeyword,
+    getVigenereVerdict,
     normalizePlayfairKeyword,
 } from './cryptoUtils.js';
 
@@ -123,5 +126,68 @@ describe('Kryptoanaliza — częstość liter, IoC, dopasowanie χ² oraz rankin
         assert.equal(rows[0].shift, 4);
         assert.equal(rows[1].isNotCaesar, true);
         assert.equal(rows[2].shift, 1);
+    });
+});
+
+describe('Kryptoanaliza Vigenère’a — ranking, metryki długości klucza i werdykt', () => {
+    it('wstawia wiersz hipotezy "Nie Vigenère" w posortowanej pozycji rankingu', () => {
+        const rows = buildVigenereRankingRows({
+            not_vigenere_probability: 0.3,
+            candidates: [
+                { key_length: 3, key: 'KOT', text: 'ALA MA KOTA', probability: 0.6, columns: [] },
+                { key_length: 2, key: 'AB', text: 'XYZ', probability: 0.1, columns: [] },
+            ],
+        });
+        assert.equal(rows.length, 3);
+        assert.equal(rows[0].key, 'KOT');
+        assert.equal(rows[1].isNotVigenere, true);
+        assert.equal(rows[1].probability, 0.3);
+        assert.equal(rows[2].key, 'AB');
+    });
+
+    it('oznacza zwycięską długość klucza oraz szczyt głosów Kasiskiego', () => {
+        const metrics = buildKeyLengthMetrics({
+            expected_ioc: 0.068,
+            candidates: [{ key_length: 3, key: 'KOT' }],
+            key_lengths: [
+                { key_length: 1, average_ioc: 0.032, kasiski_votes: 1 },
+                { key_length: 2, average_ioc: 0.035, kasiski_votes: 0 },
+                { key_length: 3, average_ioc: 0.067, kasiski_votes: 5 },
+            ],
+        });
+        assert.equal(metrics.length, 3);
+        assert.equal(metrics[2].isWinningLength, true);
+        assert.equal(metrics[2].isPeakKasiski, true);
+        assert.equal(metrics[0].isWinningLength, false);
+        assert.ok(metrics[2].iocPercent > metrics[0].iocPercent);
+    });
+
+    it('wyznacza poprawny werdykt dla pewnego wyniku, mało wiarygodnego, niepewnego i "Nie Vigenère"', () => {
+        const base = {
+            reliable: true,
+            expected_ioc: 0.068,
+            random_ioc: 0.03125,
+            not_vigenere_probability: 0.01,
+            candidates: [{ key_length: 3, key: 'KOT', text: 'TEKST', probability: 0.99, columns: [] }],
+        };
+        assert.equal(getVigenereVerdict(base, buildVigenereRankingRows(base)).kind, 'success');
+        assert.equal(
+            getVigenereVerdict({ ...base, reliable: false }, buildVigenereRankingRows(base)).kind,
+            'unreliable',
+        );
+
+        const uncertain = {
+            ...base,
+            not_vigenere_probability: 0.45,
+            candidates: [{ key_length: 3, key: 'KOT', text: 'TEKST', probability: 0.55, columns: [] }],
+        };
+        assert.equal(getVigenereVerdict(uncertain, buildVigenereRankingRows(uncertain)).kind, 'uncertain');
+
+        const notVig = {
+            ...base,
+            not_vigenere_probability: 0.92,
+            candidates: [{ key_length: 3, key: 'KOT', text: 'TEKST', probability: 0.08, columns: [] }],
+        };
+        assert.equal(getVigenereVerdict(notVig, buildVigenereRankingRows(notVig)).kind, 'not_vigenere');
     });
 });
