@@ -10,6 +10,8 @@ MAX_SHIFT_MAGNITUDE = 1_000
 MAX_KEYWORD_LENGTH = 1_000
 # Brute force decrypts the text once per possible shift, so its input is capped lower than 'MAX_TEXT_LENGTH'.
 MAX_BRUTE_FORCE_TEXT_LENGTH = 5_000
+# The Vigenère attack tries every key length up to this, so it bounds the work per request.
+MAX_VIGENERE_KEY_LENGTH = 50
 
 
 class CipherMode(StrEnum):

@@ -9,6 +9,7 @@ from ..core import (
     DEFAULT_LANGUAGE,
     LANGUAGES,
     UnknownLanguageError,
+    break_vigenere,
     rank_caesar_candidates,
 )
 from .deps import (
@@ -31,6 +32,8 @@ from .schemas import (
     LanguagesResponse,
     PlayfairRequest,
     PlayfairResponse,
+    VigenereBreakRequest,
+    VigenereBreakResponse,
     VigenereRequest,
     VigenereResponse,
 )
@@ -56,6 +59,15 @@ app.add_middleware(
 @app.exception_handler(UnknownLanguageError)
 def unknown_language_handler(_request: Request, exc: UnknownLanguageError) -> JSONResponse:
     return JSONResponse(status_code=status.HTTP_400_BAD_REQUEST, content={"detail": str(exc)})
+
+
+def check_brute_force_length(text: str) -> None:
+    # Checked here instead of via 'max_length' so the client gets 413, not a generic 422.
+    if len(text) > MAX_BRUTE_FORCE_TEXT_LENGTH:
+        raise HTTPException(
+            status.HTTP_413_CONTENT_TOO_LARGE,
+            detail=f"Ciphertext exceeds the brute force limit of {MAX_BRUTE_FORCE_TEXT_LENGTH} characters.",
+        )
 
 
 UNKNOWN_LANGUAGE_RESPONSE = {status.HTTP_400_BAD_REQUEST: {"description": "Unsupported language code."}}
@@ -108,12 +120,7 @@ def caesar_decrypt(payload: CaesarRequest) -> CaesarResponse:
 )
 def caesar_brute_force_attack(payload: CaesarBruteForceRequest, models: LanguageModelsDep) -> CaesarBruteForceResponse:
     cipher = get_caesar_cipher(payload.language)
-    # Checked here instead of via 'max_length' so the client gets 413, not a generic 422.
-    if len(payload.text) > MAX_BRUTE_FORCE_TEXT_LENGTH:
-        raise HTTPException(
-            status.HTTP_413_CONTENT_TOO_LARGE,
-            detail=f"Ciphertext exceeds the brute force limit of {MAX_BRUTE_FORCE_TEXT_LENGTH} characters.",
-        )
+    check_brute_force_length(payload.text)
     ranking = rank_caesar_candidates(payload.text, cipher, models[payload.language])
     return CaesarBruteForceResponse(
         candidates=[
@@ -146,6 +153,30 @@ def vigenere_decrypt(payload: VigenereRequest) -> VigenereResponse:
         # Raised by the core when the keyword has no letters from the cipher alphabet.
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
     return VigenereResponse.model_validate(result)
+
+
+@api.post(
+    "/vigenere/break",
+    response_model=VigenereBreakResponse,
+    tags=["vigenere"],
+    responses={
+        status.HTTP_413_CONTENT_TOO_LARGE: {"description": "Ciphertext is too long to break."},
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {
+            "description": "Invalid request, or a ciphertext without letters from the language alphabet."
+        },
+    },
+)
+def vigenere_break(payload: VigenereBreakRequest, models: LanguageModelsDep) -> VigenereBreakResponse:
+    cipher = get_vigenere_cipher(payload.language)
+    check_brute_force_length(payload.text)
+    try:
+        result = break_vigenere(payload.text, cipher, models[payload.language], payload.max_key_length)
+    except ValueError as exc:
+        # Raised by the core when the ciphertext has no letters from the language alphabet.
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
+    return VigenereBreakResponse.model_validate(
+        {**vars(result), "language": payload.language, "alphabet_len": cipher.alphabet_len}
+    )
 
 
 @api.post("/playfair/encrypt", response_model=PlayfairResponse, tags=["playfair"])
