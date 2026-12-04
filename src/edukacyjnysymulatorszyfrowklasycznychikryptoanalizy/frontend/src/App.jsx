@@ -573,7 +573,7 @@ function CaesarSimulator({
                                     onChange={(e) => handleTextChange(e.target.value)}
                                     placeholder={modeConfig.inputPlaceholder}
                                     autoComplete="off"
-                                    spellCheck={spellCheckEnabled}
+                                    spellCheck={false}
                                     highlightSpaces={mode === 'decrypt' && highlightSpaces}
                                 />
 
@@ -892,7 +892,7 @@ function VigenereSimulator({
                                     onChange={(e) => handleTextChange(e.target.value)}
                                     placeholder={modeConfig.inputPlaceholder}
                                     autoComplete="off"
-                                    spellCheck={spellCheckEnabled}
+                                    spellCheck={false}
                                     highlightSpaces={mode === 'decrypt' && highlightSpaces}
                                 />
                             </div>
@@ -1124,7 +1124,7 @@ function PlayfairSimulator({
         )
     );
 
-    const matrix1D = displayCipherPackage?.metadata?.matrix_1d || buildLocalPlayfairMatrix(keyword);
+    const matrix1D = displayCipherPackage?.metadata?.matrix_1d || buildLocalPlayfairMatrix(effectiveKeyword);
     const activeStep = displayActiveStepIndex !== null && displayCipherPackage?.steps?.[displayActiveStepIndex]
         ? displayCipherPackage.steps[displayActiveStepIndex]
         : null;
@@ -1204,7 +1204,7 @@ function PlayfairSimulator({
                                             : 'Wpisz szyfrogram o parzystej liczbie liter A-Z...'
                                     }
                                     autoComplete="off"
-                                    spellCheck={spellCheckEnabled}
+                                    spellCheck={false}
                                     highlightSpaces={mode === 'decrypt' && highlightSpaces}
                                 />
                             </div>
@@ -1312,7 +1312,11 @@ function PlayfairSimulator({
                                         Szyfr: <strong>Playfair (5×5)</strong>
                                     </span>
                                     <span className="metadata-badge">
-                                        Klucz siatki: <strong>{displayCipherPackage.metadata.keyword || '(alfabetyczny)'}</strong>
+                                        Klucz siatki:{' '}
+                                        <strong>
+                                            {displayCipherPackage.metadata.keyword || DEFAULT_PLAYFAIR_KEYWORD}
+                                            {isDefaultKeyword ? ' (domyślny)' : ''}
+                                        </strong>
                                     </span>
                                     <span className="metadata-badge">
                                         Liczba par: <strong>{displayCipherPackage.steps.length}</strong>
