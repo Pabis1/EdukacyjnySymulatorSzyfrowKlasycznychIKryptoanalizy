@@ -1,7 +1,7 @@
 import React from 'react';
 
 /**
- * Przycisk przełączający podświetlanie spacji na czerwono w szyfrogramie.
+ * Przycisk przełączający oznaczanie spacji kropkami w tekście.
  */
 export default function RedSpacesToggleButton({ enabled, onToggle }) {
     return (
@@ -10,9 +10,9 @@ export default function RedSpacesToggleButton({ enabled, onToggle }) {
             className={`red-spaces-toggle-btn ${enabled ? 'red-spaces-toggle-btn--active' : ''}`}
             onClick={onToggle}
             aria-pressed={enabled}
-            title="Włącz lub wyłącz czerwone podświetlenie spacji w szyfrogramie"
+            title="Włącz lub wyłącz oznaczanie spacji kropkami w tekście"
         >
-            {enabled ? 'Czerwone spacje: Wł.' : 'Czerwone spacje: Wył.'}
+            {enabled ? 'Kropki zamiast spacji: Wł.' : 'Kropki zamiast spacji: Wył.'}
         </button>
     );
 }

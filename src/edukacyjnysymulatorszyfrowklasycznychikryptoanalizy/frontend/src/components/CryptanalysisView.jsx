@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Chart from 'chart.js/auto';
 import HighlightableTextarea from './HighlightableTextarea';
+import ProbabilityCell from './ProbabilityCell';
 import RedSpacesToggleButton from './RedSpacesToggleButton';
+import VigenereBreakSection from './VigenereBreakSection';
 import {
     buildRankingRows,
     computeAutoFitShift,
@@ -19,14 +21,59 @@ const DEFAULT_LANGUAGES = [
     { code: 'el', name: 'Ελληνικά', alphabet: 'ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩ', alphabet_len: 24 },
 ];
 
+const NATURAL_FREQUENCIES = {
+    pl: {
+        A: 8.91, 'Ą': 0.99, B: 1.47, C: 3.96, 'Ć': 0.40, D: 3.25, E: 7.66, 'Ę': 1.11,
+        F: 0.30, G: 1.42, H: 1.08, I: 8.21, J: 2.28, K: 3.51, L: 2.10, 'Ł': 1.82,
+        M: 2.80, N: 5.52, 'Ń': 0.20, O: 7.75, 'Ó': 0.85, P: 3.13, R: 4.69, S: 4.32,
+        'Ś': 0.66, T: 3.98, U: 2.50, W: 4.65, Y: 3.76, Z: 5.64, 'Ź': 0.06, 'Ż': 0.83,
+    },
+    en: {
+        A: 8.17, B: 1.49, C: 2.78, D: 4.25, E: 12.70, F: 2.23, G: 2.02, H: 6.09,
+        I: 6.97, J: 0.15, K: 0.77, L: 4.03, M: 2.41, N: 6.75, O: 7.51, P: 1.93,
+        Q: 0.10, R: 5.99, S: 6.33, T: 9.06, U: 2.76, V: 0.98, W: 2.36, X: 0.15,
+        Y: 1.97, Z: 0.07,
+    },
+    de: {
+        A: 6.51, B: 1.89, C: 3.06, D: 5.08, E: 16.40, F: 1.66, G: 3.01, H: 4.58,
+        I: 6.55, J: 0.27, K: 1.42, L: 3.44, M: 2.53, N: 9.78, O: 2.59, P: 0.67,
+        Q: 0.02, R: 7.00, S: 7.27, T: 6.15, U: 4.17, V: 0.85, W: 1.92, X: 0.03,
+        Y: 0.04, Z: 1.13, 'Ä': 0.58, 'Ö': 0.44, 'Ü': 0.99,
+    },
+    es: {
+        A: 11.53, B: 2.22, C: 4.02, D: 5.01, E: 12.18, F: 0.69, G: 1.77, H: 0.70,
+        I: 6.25, J: 0.49, K: 0.02, L: 4.97, M: 3.16, N: 6.71, 'Ñ': 0.31, O: 8.68,
+        P: 2.51, Q: 0.88, R: 6.87, S: 7.98, T: 4.63, U: 2.93, V: 1.14, W: 0.02,
+        X: 0.22, Y: 1.01, Z: 0.47,
+    },
+    el: {
+        'Α': 12.20, 'Β': 0.76, 'Γ': 1.63, 'Δ': 1.69, 'Ε': 9.43, 'Ζ': 0.33, 'Η': 4.79, 'Θ': 1.18,
+        'Ι': 9.58, 'Κ': 3.97, 'Λ': 2.65, 'Μ': 3.42, 'Ν': 6.26, 'Ξ': 0.44, 'Ο': 9.74, 'Π': 4.21,
+        'Ρ': 4.35, 'Σ': 7.45, 'Τ': 7.95, 'Υ': 4.04, 'Φ': 0.79, 'Χ': 1.29, 'Ψ': 0.16, 'Ω': 1.69,
+    },
+};
+
 const CIPHER_TYPES = [
-    { id: 'caesar', label: 'Szyfr Cezara (Brute Force aktywny)' },
-    { id: 'vigenere', label: 'Szyfr Vigenère’a (Tylko analiza wykresu / IoC)' },
+    { id: 'caesar', label: 'Szyfr Cezara (Brute Force + NLTK)' },
+    { id: 'vigenere', label: 'Szyfr Vigenère’a (Atak kolumnowy + IoC / Kasiski + NLTK)' },
     { id: 'playfair', label: 'Szyfr Playfair (Tylko analiza wykresu / IoC)' },
 ];
 
 // Poniżej tej pewności zwycięzcy rankingu pokazujemy ostrzeżenie, że wynik jest niepewny.
 const VERDICT_CONFIDENCE = 0.8;
+
+// Wiersz hipotezy "to nie jest Cezar" wstawiany do rankingu obok przesunięć (ten sam softmax).
+function buildRankingRows(bruteForceData) {
+    const rows = bruteForceData.candidates.map((cand) => ({ ...cand, isNotCaesar: false }));
+    const pNotCaesar = bruteForceData.not_caesar_probability;
+    if (bruteForceData.isLocalFallback || typeof pNotCaesar !== 'number') {
+        return rows;
+    }
+    const insertAt = rows.findIndex((row) => row.probability < pNotCaesar);
+    const notCaesarRow = { shift: null, text: null, probability: pNotCaesar, isNotCaesar: true };
+    rows.splice(insertAt === -1 ? rows.length : insertAt, 0, notCaesarRow);
+    return rows;
+}
 
 function ProbabilityCell({ probability, danger = false }) {
     const pct = (probability * 100).toFixed(2);
@@ -41,6 +88,131 @@ function ProbabilityCell({ probability, danger = false }) {
             </div>
         </div>
     );
+}
+
+function computeLocalFrequencyAnalysis(text, langInfo) {
+    const alphabetStr = langInfo.alphabet;
+    const natFreqs = NATURAL_FREQUENCIES[langInfo.code] || NATURAL_FREQUENCIES.pl;
+    const counts = {};
+    let totalLetters = 0;
+
+    for (const ch of text.toUpperCase()) {
+        if (alphabetStr.includes(ch)) {
+            counts[ch] = (counts[ch] || 0) + 1;
+            totalLetters += 1;
+        }
+    }
+
+    const frequencies = alphabetStr.split('').map((letter) => {
+        const count = counts[letter] || 0;
+        const frequency = totalLetters > 0 ? Number(((count / totalLetters) * 100).toFixed(2)) : 0;
+        return {
+            letter,
+            count,
+            frequency,
+            natural_frequency: natFreqs[letter] ?? Number((100 / alphabetStr.length).toFixed(2)),
+        };
+    });
+
+    let ioc = 0;
+    if (totalLetters > 1) {
+        const sumF = Object.values(counts).reduce((acc, c) => acc + c * (c - 1), 0);
+        ioc = Number((sumF / (totalLetters * (totalLetters - 1))).toFixed(4));
+    }
+
+    let interpretation;
+    if (totalLetters < 25) {
+        interpretation = 'Krótka próbka tekstu — przy mniejszej liczbie znaków wspomóż się przyciskiem Brute Force z modelem NLTK (dla Cezara) lub przesuwaniem skokowym wykresu.';
+    } else if (ioc >= 0.052) {
+        interpretation = `Wysoki indeks koincydencji (${ioc.toFixed(4)}). Wskazuje na tekst jawny lub szyfr monoalfabetyczny (np. Szyfr Cezara). Użyj przycisków skoku pod wykresem, aby dopasować fioletowe słupki do szarego tła!`;
+    } else {
+        interpretation = `Niski / spłaszczony indeks koincydencji (${ioc.toFixed(4)}). Rozkład jest bardziej jednorodny, co jest typowe dla szyfrów polialfabetycznych (Szyfr Vigenère'a) lub digraficznych (Szyfr Playfair).`;
+    }
+
+    return {
+        total_letters: totalLetters,
+        frequencies,
+        index_of_coincidence: ioc,
+        interpretation,
+    };
+}
+
+function decryptWithShiftLocally(text, shift, alphabetStr) {
+    if (!shift) return text;
+    const len = alphabetStr.length;
+    let out = '';
+    for (const ch of text) {
+        const upper = ch.toUpperCase();
+        const idx = alphabetStr.indexOf(upper);
+        if (idx === -1) {
+            out += ch;
+        } else {
+            const newCharUpper = alphabetStr[(idx - (shift % len) + len) % len];
+            out += ch === upper ? newCharUpper : newCharUpper.toLowerCase();
+        }
+    }
+    return out;
+}
+
+function computeLocalCaesarBruteForce(text, langInfo) {
+    const alphabetStr = langInfo.alphabet;
+    const len = alphabetStr.length;
+    const candidates = [];
+
+    for (let shift = 1; shift < len; shift += 1) {
+        candidates.push({
+            shift,
+            text: decryptWithShiftLocally(text, shift, alphabetStr),
+            probability: null,
+        });
+    }
+
+    return {
+        language: langInfo.code,
+        alphabet_len: len,
+        candidates,
+        isLocalFallback: true,
+    };
+}
+
+function computeBestFrequencyMatch(analysisData) {
+    if (!analysisData?.frequencies?.length || analysisData.total_letters < 15) {
+        return { hasReliableMatch: false, bestShift: null };
+    }
+
+    const freqs = analysisData.frequencies;
+    const len = freqs.length;
+    const naturalFreqs = freqs.map((f) => f.natural_frequency || 0);
+    const naturalNorm = Math.sqrt(naturalFreqs.reduce((acc, v) => acc + v * v, 0));
+    if (naturalNorm === 0) {
+        return { hasReliableMatch: false, bestShift: null };
+    }
+
+    const similarities = [];
+    for (let shift = 0; shift < len; shift += 1) {
+        let dot = 0;
+        let shiftedSq = 0;
+        for (let i = 0; i < len; i += 1) {
+            const val = freqs[(i + shift) % len].frequency;
+            dot += val * naturalFreqs[i];
+            shiftedSq += val * val;
+        }
+        const denom = Math.sqrt(shiftedSq) * naturalNorm;
+        similarities.push({ shift, cos: denom > 0 ? dot / denom : 0 });
+    }
+
+    similarities.sort((a, b) => b.cos - a.cos);
+    const best = similarities[0];
+    const secondBest = similarities[1] || { cos: 0 };
+    const gap = best.cos - secondBest.cos;
+    const hasReliableMatch =
+        (best.cos >= 0.85 && gap >= 0.065) ||
+        (best.cos >= 0.76 && gap >= 0.11);
+
+    return {
+        hasReliableMatch,
+        bestShift: best.shift,
+    };
 }
 
 function getChartPalette(theme, isMatched) {
@@ -82,6 +254,11 @@ export default function CryptanalysisView({
     const [analysisData, setAnalysisData] = useState(null);
     const [bruteForceData, setBruteForceData] = useState(null);
     const [bruteForceLoading, setBruteForceLoading] = useState(false);
+    const [vigenereMaxKeyLength, setVigenereMaxKeyLength] = useState(DEFAULT_VIGENERE_MAX_KEY_LEN);
+    const [vigenereBreakData, setVigenereBreakData] = useState(null);
+    const [vigenereBreakLoading, setVigenereBreakLoading] = useState(false);
+    const [selectedVigenereLength, setSelectedVigenereLength] = useState(null);
+    const [inspectedColumn, setInspectedColumn] = useState(null);
     const [chartShift, setChartShift] = useState(0);
     const [highlightSpaces, setHighlightSpaces] = useState(false);
     const [error, setError] = useState('');
@@ -94,20 +271,34 @@ export default function CryptanalysisView({
         [languages, language]
     );
 
-    const isBruteForceBlocked = selectedCipherType === 'vigenere' || selectedCipherType === 'playfair';
+    const isPlayfair = selectedCipherType === 'playfair';
+    const isVigenere = selectedCipherType === 'vigenere';
+    const isCaesar = selectedCipherType === 'caesar';
     const maxShift = Math.max(1, activeLangInfo.alphabet.length - 1);
-
-    useEffect(() => {
-        if (isBruteForceBlocked) {
-            setBruteForceData(null);
-        }
-    }, [isBruteForceBlocked]);
 
     useEffect(() => {
         if (initialCipherOrigin) {
             setSelectedCipherType(initialCipherOrigin);
         }
     }, [initialCipherOrigin]);
+
+    const handleSelectCipherType = (typeId) => {
+        setSelectedCipherType(typeId);
+        setError('');
+        setInspectedColumn(null);
+        if (typeId !== 'caesar') {
+            setBruteForceData(null);
+        }
+        if (typeId !== 'vigenere') {
+            setVigenereBreakData(null);
+            setSelectedVigenereLength(null);
+        }
+    };
+
+    const handleCipherTextChange = (nextText) => {
+        setCipherText(nextText);
+        setInspectedColumn(null);
+    };
 
     const handleAnalyze = () => {
         if (!cipherText.trim()) {
@@ -116,11 +307,12 @@ export default function CryptanalysisView({
             return;
         }
         setError('');
+        setInspectedColumn(null);
         setAnalysisData(computeLocalFrequencyAnalysis(cipherText, activeLangInfo));
     };
 
     const runBruteForce = async (targetLang = language) => {
-        if (isBruteForceBlocked) {
+        if (!isCaesar) {
             return;
         }
         if (!cipherText.trim()) {
@@ -174,12 +366,97 @@ export default function CryptanalysisView({
         }
     };
 
-    useEffect(() => {
+    const runVigenereBreak = async (targetLang = language) => {
+        if (!cipherText.trim()) {
+            setError('Wklej lub wpisz szyfrogram Vigenère’a przed uruchomieniem ataku.');
+            setVigenereBreakData(null);
+            return;
+        }
+
+        const clampedMaxLen = Math.max(
+            1,
+            Math.min(MAX_VIGENERE_KEY_LEN_LIMIT, Number(vigenereMaxKeyLength) || DEFAULT_VIGENERE_MAX_KEY_LEN),
+        );
+        setVigenereMaxKeyLength(clampedMaxLen);
+        const langObj = languages.find((l) => l.code === targetLang) || activeLangInfo;
+        setVigenereBreakLoading(true);
+        setError('');
+        setInspectedColumn(null);
+
+        try {
+            const response = await fetch('/api/v1/vigenere/break', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    text: cipherText,
+                    language: targetLang,
+                    max_key_length: clampedMaxLen,
+                }),
+            });
+
+            if (response.status === 404 || response.status === 405) {
+                setError(
+                    'Endpoint łamania Vigenère’a (/api/v1/vigenere/break) jest niedostępny — uruchom aktualny serwer backendu.'
+                );
+                return;
+            }
+
+            if (!response.ok) {
+                const errData = await response.json().catch(() => ({}));
+                let msg = 'Wystąpił błąd podczas łamania szyfru Vigenère’a.';
+                if (errData.detail) {
+                    msg = typeof errData.detail === 'string' ? errData.detail : JSON.stringify(errData.detail);
+                }
+                setError(msg);
+                return;
+            }
+
+            const data = await response.json();
+            setVigenereBreakData(data);
+            setSelectedVigenereLength(data.candidates?.[0]?.key_length ?? null);
+
+            if (!analysisData) {
+                setAnalysisData(computeLocalFrequencyAnalysis(cipherText, langObj));
+            }
+        } catch {
+            setError(
+                'Łamanie szyfru Vigenère’a wymaga połączenia z backendem API (model NLTK). Uruchom serwer FastAPI i spróbuj ponownie.'
+            );
+        } finally {
+            setVigenereBreakLoading(false);
+        }
+    };
+
+    const handleInspectVigenereColumn = (candidate, column) => {
+        setInspectedColumn({
+            key: candidate.key,
+            keyLength: candidate.key_length,
+            index: column.index,
+            key_letter: column.key_letter,
+            shift: column.shift,
+            letters: column.letters,
+        });
+        setAnalysisData(computeLocalFrequencyAnalysis(column.letters, activeLangInfo));
+        setChartShift(column.shift);
+    };
+
+    const handleClearInspectedColumn = () => {
+        setInspectedColumn(null);
         setChartShift(0);
         if (cipherText.trim()) {
             setAnalysisData(computeLocalFrequencyAnalysis(cipherText, activeLangInfo));
-            if (bruteForceData && !isBruteForceBlocked) {
+        }
+    };
+
+    useEffect(() => {
+        setChartShift(0);
+        setInspectedColumn(null);
+        if (cipherText.trim()) {
+            setAnalysisData(computeLocalFrequencyAnalysis(cipherText, activeLangInfo));
+            if (bruteForceData && isCaesar) {
                 runBruteForce(language);
+            } else if (vigenereBreakData && isVigenere) {
+                runVigenereBreak(language);
             }
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -188,19 +465,27 @@ export default function CryptanalysisView({
     useEffect(() => {
         if (initialCiphertext.trim()) {
             setCipherText(initialCiphertext);
+            setInspectedColumn(null);
             setAnalysisData(computeLocalFrequencyAnalysis(initialCiphertext, activeLangInfo));
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [initialCiphertext]);
 
+    const effectiveChartAnalysis = useMemo(() => {
+        if (inspectedColumn) {
+            return computeLocalFrequencyAnalysis(inspectedColumn.letters, activeLangInfo);
+        }
+        return analysisData;
+    }, [inspectedColumn, analysisData, activeLangInfo]);
+
     const handleAutoFitChart = () => {
-        if (!analysisData) return;
-        setChartShift(computeAutoFitShift(analysisData));
+        if (!effectiveChartAnalysis) return;
+        setChartShift(computeAutoFitShift(effectiveChartAnalysis));
     };
 
     const shiftedFrequencies = useMemo(() => {
-        if (!analysisData) return [];
-        const freqs = analysisData.frequencies;
+        if (!effectiveChartAnalysis) return [];
+        const freqs = effectiveChartAnalysis.frequencies;
         const len = freqs.length;
         return freqs.map((baseItem, idx) => {
             const sourceItem = freqs[(idx + chartShift) % len];
@@ -212,7 +497,7 @@ export default function CryptanalysisView({
                 natural_frequency: baseItem.natural_frequency,
             };
         });
-    }, [analysisData, chartShift]);
+    }, [effectiveChartAnalysis, chartShift]);
 
     const rankingRows = useMemo(
         () => (bruteForceData ? buildRankingRows(bruteForceData) : []),
@@ -223,25 +508,30 @@ export default function CryptanalysisView({
     const isNotCaesarVerdict = rankingWinner !== null && !isUncertainVerdict && rankingWinner.isNotCaesar;
     const modelVocabSize = (bruteForceData?.alphabet_len ?? activeLangInfo.alphabet_len) + 2;
 
+    const previewSourceText = inspectedColumn ? inspectedColumn.letters : cipherText;
     const liveDecryptedPreview = useMemo(() => {
-        if (!cipherText.trim()) return '';
-        return decryptWithShiftLocally(cipherText, chartShift, activeLangInfo.alphabet);
-    }, [cipherText, chartShift, activeLangInfo]);
+        if (!previewSourceText.trim()) return '';
+        return decryptWithShiftLocally(previewSourceText, chartShift, activeLangInfo.alphabet);
+    }, [previewSourceText, chartShift, activeLangInfo]);
 
     const matchAnalysis = useMemo(
-        () => computeBestFrequencyMatch(analysisData),
-        [analysisData],
+        () => computeBestFrequencyMatch(effectiveChartAnalysis),
+        [effectiveChartAnalysis],
     );
 
+    const isMonoalphabeticChartMode = isCaesar || Boolean(inspectedColumn);
     const isMatched = Boolean(
-        !isBruteForceBlocked &&
-        analysisData &&
-        ((matchAnalysis.hasReliableMatch && chartShift === matchAnalysis.bestShift) ||
-            (!isUncertainVerdict && !isNotCaesarVerdict && rankingWinner?.shift === chartShift)),
+        isMonoalphabeticChartMode &&
+        effectiveChartAnalysis &&
+        (inspectedColumn
+            ? chartShift === inspectedColumn.shift ||
+              (matchAnalysis.hasReliableMatch && chartShift === matchAnalysis.bestShift)
+            : (matchAnalysis.hasReliableMatch && chartShift === matchAnalysis.bestShift) ||
+              (!isUncertainVerdict && !isNotCaesarVerdict && rankingWinner?.shift === chartShift)),
     );
 
     useEffect(() => {
-        if (!analysisData || !canvasRef.current || shiftedFrequencies.length === 0) return;
+        if (!effectiveChartAnalysis || !canvasRef.current || shiftedFrequencies.length === 0) return;
 
         if (chartInstanceRef.current) {
             chartInstanceRef.current.destroy();
@@ -261,8 +551,8 @@ export default function CryptanalysisView({
                 datasets: [
                     {
                         label: chartShift === 0
-                            ? 'Szyfrogram (%)'
-                            : `Szyfrogram przesunięty (Skok klucza: +${chartShift}) (%)`,
+                            ? (inspectedColumn ? `Kolumna #${inspectedColumn.index + 1} (%)` : 'Szyfrogram (%)')
+                            : `${inspectedColumn ? `Kolumna #${inspectedColumn.index + 1}` : 'Szyfrogram'} przesunięty (Skok: +${chartShift}) (%)`,
                         data: cipherVals,
                         backgroundColor: palette.barBg,
                         borderColor: palette.barBorder,
@@ -345,7 +635,7 @@ export default function CryptanalysisView({
                 chartInstanceRef.current = null;
             }
         };
-    }, [analysisData, shiftedFrequencies, chartShift, activeLangInfo, theme, isMatched]);
+    }, [effectiveChartAnalysis, shiftedFrequencies, chartShift, activeLangInfo, theme, isMatched, inspectedColumn]);
 
     const stepChartShift = (delta) => {
         const len = activeLangInfo.alphabet.length;
@@ -367,7 +657,7 @@ export default function CryptanalysisView({
                 <span className="badge badge--crypto">Laboratorium Kryptoanalizy &amp; NLTK</span>
                 <h1 className="title">Kryptoanaliza / Łamanie Szyfrów</h1>
                 <p className="subtitle">
-                    Wizualna analiza częstotliwościowa ze skokowym przesuwaniem wykresu oraz inteligentne łamanie Cezara wspierane modelem językowym NLTK (udhr2).
+                    Wizualna analiza częstotliwościowa ze skokowym przesuwaniem wykresu oraz inteligentne łamanie szyfrów Cezara i Vigenère’a wspierane modelem językowym NLTK (udhr2).
                 </p>
             </header>
 
@@ -397,7 +687,7 @@ export default function CryptanalysisView({
                                     key={ct.id}
                                     type="button"
                                     className={`alpha-switch__btn ${selectedCipherType === ct.id ? 'active' : ''}`}
-                                    onClick={() => setSelectedCipherType(ct.id)}
+                                    onClick={() => handleSelectCipherType(ct.id)}
                                 >
                                     {ct.label}
                                 </button>
@@ -426,7 +716,7 @@ export default function CryptanalysisView({
                         className="text-area crypto-textarea"
                         rows={4}
                         value={cipherText}
-                        onChange={(e) => setCipherText(e.target.value)}
+                        onChange={(e) => handleCipherTextChange(e.target.value)}
                         placeholder="Wklej tutaj zaszyfrowany tekst..."
                         autoComplete="off"
                         spellCheck={false}
@@ -466,7 +756,7 @@ export default function CryptanalysisView({
                                                 type="button"
                                                 className="vk-key"
                                                 onMouseDown={(e) => e.preventDefault()}
-                                                onClick={() => setCipherText((prev) => prev + outCh)}
+                                                onClick={() => handleCipherTextChange(cipherText + outCh)}
                                             >
                                                 {outCh}
                                             </button>
@@ -476,7 +766,7 @@ export default function CryptanalysisView({
                                         type="button"
                                         className="vk-key vk-key--wide"
                                         onMouseDown={(e) => e.preventDefault()}
-                                        onClick={() => setCipherText((prev) => `${prev} `)}
+                                        onClick={() => handleCipherTextChange(`${cipherText} `)}
                                     >
                                         ␣ Spacja
                                     </button>
@@ -484,7 +774,7 @@ export default function CryptanalysisView({
                                         type="button"
                                         className="vk-key vk-key--wide vk-key--danger"
                                         onMouseDown={(e) => e.preventDefault()}
-                                        onClick={() => setCipherText((prev) => prev.slice(0, -1))}
+                                        onClick={() => handleCipherTextChange(cipherText.slice(0, -1))}
                                     >
                                         Usuń
                                     </button>
@@ -504,37 +794,73 @@ export default function CryptanalysisView({
                         Analizuj Częstotliwość i Wykres
                     </button>
 
-                    <button
-                        type="button"
-                        className="secondary-button brute-force-btn"
-                        onClick={() => runBruteForce(language)}
-                        disabled={bruteForceLoading || isBruteForceBlocked}
-                        title={
-                            isBruteForceBlocked
-                                ? 'Atak Brute Force jest niedostępny dla szyfrów polialfabetycznych (Vigenère) i digraficznych (Playfair).'
-                                : 'Przetestuj wszystkie przesunięcia szyfru Cezara z modelem NLTK'
-                        }
-                    >
-                        {isBruteForceBlocked
-                            ? `Brute Force niedostępny (${selectedCipherType === 'vigenere' ? 'Vigenère' : 'Playfair'})`
-                            : bruteForceLoading
-                            ? 'Ocenianie przez NLTK...'
-                            : 'Złam (Cezar - Brute Force + NLTK)'}
-                    </button>
+                    {isCaesar && (
+                        <button
+                            type="button"
+                            className="secondary-button brute-force-btn"
+                            onClick={() => runBruteForce(language)}
+                            disabled={bruteForceLoading}
+                            title="Przetestuj wszystkie przesunięcia szyfru Cezara z modelem NLTK"
+                        >
+                            {bruteForceLoading ? 'Ocenianie przez NLTK...' : 'Złam (Cezar - Brute Force + NLTK)'}
+                        </button>
+                    )}
+
+                    {isVigenere && (
+                        <div className="vigenere-attack-controls">
+                            <label className="vigenere-max-len-label" htmlFor="vigenere-max-key-len">
+                                Maks. długość klucza:
+                                <input
+                                    id="vigenere-max-key-len"
+                                    type="number"
+                                    min={1}
+                                    max={MAX_VIGENERE_KEY_LEN_LIMIT}
+                                    value={vigenereMaxKeyLength}
+                                    onChange={(e) => setVigenereMaxKeyLength(e.target.value)}
+                                    className="vigenere-max-len-input"
+                                />
+                            </label>
+                            <button
+                                type="button"
+                                className="secondary-button brute-force-btn"
+                                onClick={() => runVigenereBreak(language)}
+                                disabled={vigenereBreakLoading}
+                                title="Szacuj długość klucza (IoC + Kasiski), rozwiąż kolumny (χ²) i doprecyzuj modelem NLTK"
+                            >
+                                {vigenereBreakLoading
+                                    ? 'Łamanie kolumn (IoC + NLTK)...'
+                                    : 'Złam (Vigenère - Kolumny + NLTK)'}
+                            </button>
+                        </div>
+                    )}
+
+                    {isPlayfair && (
+                        <button
+                            type="button"
+                            className="secondary-button brute-force-btn"
+                            disabled
+                            title="Atak Brute Force jest niedostępny dla szyfru digraficznego (Playfair)."
+                        >
+                            Brute Force niedostępny (Playfair)
+                        </button>
+                    )}
                 </div>
 
-                {isBruteForceBlocked && (
+                {isPlayfair && (
                     <div className="callout callout--danger" role="note" style={{ marginBottom: 0 }}>
-                        <strong>Dlaczego atak Brute Force jest zablokowany dla szyfru {selectedCipherType === 'vigenere' ? 'Vigenère’a' : 'Playfair'}?</strong>
-                        {selectedCipherType === 'vigenere' ? (
-                            <p>
-                                Szyfr Vigenère’a używa wieloliterowego słowa kluczowego. Już dla 8-znakowego klucza w alfabecie polskim liczba kombinacji wynosi <strong>32⁸ ≈ 1,1 biliona (1,09 × 10¹²)</strong> możliwości (wobec zaledwie 31 kluczy w Cezarze!). Taki szyfr bada się wykresem spłaszczenia częstotliwości oraz Indeksem Koincydencji (IoC), a nie prostym przeglądem zupełnym.
-                            </p>
-                        ) : (
-                            <p>
-                                Szyfr Playfair operuje na permutacji macierzy 5×5 (25 liter), co daje gigantyczną przestrzeń <strong>25! ≈ 1,55 × 10²⁵</strong> możliwych kluczy siatki! Prosty atak Brute Force jest tu matematycznie niewykonalny — użyj przycisku <strong>Analizuj Częstotliwość i Wykres</strong>, aby zobaczyć, jak szyfrowanie par liter spłaszcza rozkład pojedynczych znaków.
-                            </p>
-                        )}
+                        <strong>Dlaczego atak Brute Force jest zablokowany dla szyfru Playfair?</strong>
+                        <p>
+                            Szyfr Playfair operuje na permutacji macierzy 5×5 (25 liter), co daje gigantyczną przestrzeń <strong>25! ≈ 1,55 × 10²⁵</strong> możliwych kluczy siatki! Prosty atak Brute Force jest tu matematycznie niewykonalny — użyj przycisku <strong>Analizuj Częstotliwość i Wykres</strong>, aby zobaczyć, jak szyfrowanie par liter spłaszcza rozkład pojedynczych znaków.
+                        </p>
+                    </div>
+                )}
+
+                {isVigenere && !vigenereBreakData && (
+                    <div className="callout callout--info" role="note" style={{ marginBottom: 0 }}>
+                        <strong>Jak łamiemy szyfr Vigenère’a bez Brute Force?</strong>
+                        <p>
+                            Dla 8-znakowego klucza w polskim alfabecie przestrzeń to aż <strong>32⁸ ≈ 1,09 × 10¹²</strong> kluczy. Zamiast sprawdzać wszystkie kombinacje, kliknij <strong>Złam (Vigenère - Kolumny + NLTK)</strong> — backend oszacuje długość klucza przez IoC kolumn i test Kasiskiego, złamie każdą kolumnę jak osobny szyfr Cezara (χ²), a następnie poprawi wynik modelem językowym NLTK.
+                        </p>
                     </div>
                 )}
 
@@ -544,7 +870,7 @@ export default function CryptanalysisView({
                     </div>
                 )}
 
-                {bruteForceData && !isBruteForceBlocked && (
+                {bruteForceData && isCaesar && (
                     <section className="brute-force-section" aria-label="Wyniki ataku Brute Force dla szyfru Cezara">
                         <div className="brute-force-header">
                             <div>
@@ -676,32 +1002,68 @@ export default function CryptanalysisView({
                     </section>
                 )}
 
-                {analysisData && (
+                {vigenereBreakData && isVigenere && (
+                    <VigenereBreakSection
+                        data={vigenereBreakData}
+                        activeLangInfo={activeLangInfo}
+                        selectedCandidateLength={selectedVigenereLength}
+                        onSelectCandidateLength={setSelectedVigenereLength}
+                        onInspectColumn={handleInspectVigenereColumn}
+                        inspectedColumn={inspectedColumn}
+                        confidenceThreshold={VERDICT_CONFIDENCE}
+                    />
+                )}
+
+                {effectiveChartAnalysis && (
                     <div className="analysis-results-section">
                         <div className="stats-grid">
                             <div className="stat-card">
-                                <span className="stat-card__title">Zbadane litery alfabetu</span>
-                                <span className="stat-card__value">{analysisData.total_letters}</span>
+                                <span className="stat-card__title">
+                                    {inspectedColumn
+                                        ? `Litery w kolumnie #${inspectedColumn.index + 1}`
+                                        : 'Zbadane litery alfabetu'}
+                                </span>
+                                <span className="stat-card__value">{effectiveChartAnalysis.total_letters}</span>
                                 <span className="stat-card__desc">Język: {activeLangInfo.name} ({activeLangInfo.alphabet_len} znaków)</span>
                             </div>
 
                             <div className="stat-card">
                                 <span className="stat-card__title">Indeks Koincydencji (IoC)</span>
                                 <span className="stat-card__value stat-card__value--ioc">
-                                    {analysisData.index_of_coincidence.toFixed(4)}
+                                    {effectiveChartAnalysis.index_of_coincidence.toFixed(4)}
                                 </span>
                                 <span className="stat-card__desc">Miara płaskości rozkładu liter</span>
                             </div>
 
                             <div className="stat-card stat-card--interpretation">
                                 <span className="stat-card__title">Interpretacja Kryptoanalityczna</span>
-                                <p className="stat-card__interpretation-text">{analysisData.interpretation}</p>
+                                <p className="stat-card__interpretation-text">{effectiveChartAnalysis.interpretation}</p>
                             </div>
                         </div>
 
                         <div className={`chart-wrapper ${isMatched ? 'chart-wrapper--matched' : ''}`}>
+                            {inspectedColumn && (
+                                <div className="vigenere-chart-banner" role="status">
+                                    <span>
+                                        Tryb inspekcji kolumny <strong>#{inspectedColumn.index + 1}</strong> dla klucza{' '}
+                                        <code>{inspectedColumn.key}</code> (litera klucza: <strong>{inspectedColumn.key_letter}</strong>, przesunięcie <strong>+{inspectedColumn.shift}</strong>)
+                                    </span>
+                                    <button
+                                        type="button"
+                                        className="link-button"
+                                        onClick={handleClearInspectedColumn}
+                                    >
+                                        Wróć do całego szyfrogramu
+                                    </button>
+                                </div>
+                            )}
+
                             <div className="chart-header">
-                                <h3 className="chart-title">Wykres Częstotliwości Liter vs Język Naturalny</h3>
+                                <h3 className="chart-title">
+                                    {inspectedColumn
+                                        ? `Wykres Częstotliwości — Kolumna #${inspectedColumn.index + 1} vs Język Naturalny`
+                                        : 'Wykres Częstotliwości Liter vs Język Naturalny'}
+                                </h3>
                                 <span className={`chart-legend-badge ${isMatched ? 'chart-legend-badge--matched' : ''}`}>
                                     {isMatched ? `Zielony = Poprawne dopasowanie! | Szary = ${activeLangInfo.name} (Tło)` : `Fiolet = Szyfrogram | Szary = ${activeLangInfo.name} (Tło)`}
                                 </span>
@@ -709,6 +1071,8 @@ export default function CryptanalysisView({
                                     <span className="match-status-pill" role="status">
                                         {chartShift === 0
                                             ? '✓ Znaleziono poprawne dopasowanie (tekst jawny / klucz 0)'
+                                            : inspectedColumn
+                                            ? `✓ Dopasowanie kolumny! Litera klucza: ${inspectedColumn.key_letter} (+${chartShift})`
                                             : `✓ Znaleziono poprawne dopasowanie! Klucz Cezara: +${chartShift}`}
                                     </span>
                                 )}
@@ -747,7 +1111,7 @@ export default function CryptanalysisView({
                                         >
                                             Reset (0)
                                         </button>
-                                        {!isBruteForceBlocked && (
+                                        {isMonoalphabeticChartMode && (
                                             <button
                                                 type="button"
                                                 className="primary-button chart-step-btn"
@@ -778,10 +1142,16 @@ export default function CryptanalysisView({
                                     </div>
                                 </div>
 
-                                {chartShift > 0 && !isBruteForceBlocked && (
-                                    <div className="chart-shift-preview">
-                                        <span className="formula-label">Podgląd tekstu dla skoku +{chartShift}:</span>
-                                        <div className="chart-shift-preview__text">{liveDecryptedPreview}</div>
+                                {(chartShift > 0 || isMatched) && !isBruteForceBlocked && (
+                                    <div className={`chart-shift-preview ${isMatched ? 'chart-shift-preview--matched' : ''}`}>
+                                        <span className={`formula-label ${isMatched ? 'chart-shift-preview__label--matched' : ''}`}>
+                                            {isMatched
+                                                ? `Dopasowany tekst (${chartShift === 0 ? 'skok 0 — tekst jawny' : `skok +${chartShift}`}):`
+                                                : `Podgląd tekstu dla skoku +${chartShift}:`}
+                                        </span>
+                                        <div className={`chart-shift-preview__text ${isMatched ? 'chart-shift-preview__text--matched' : ''}`}>
+                                            {liveDecryptedPreview}
+                                        </div>
                                     </div>
                                 )}
                             </div>
@@ -795,15 +1165,15 @@ export default function CryptanalysisView({
                             <h4>Jak czytać i przesuwać ten wykres?</h4>
                             <div className="edu-guide-columns">
                                 <div className="edu-guide-col">
-                                    <h5>Szyfr Cezara (monoalfabetyczny)</h5>
+                                    <h5>Szyfr Cezara i pojedyncze kolumny Vigenère’a</h5>
                                     <p>
-                                        Słupek naturalny i słupek szyfrogramu mają podobny kształt, ale profil szyfrogramu jest <strong>przesunięty w bok</strong> o wartość klucza. Klikaj <strong>Skok +1 / -1</strong>, aż wysokie fioletowe słupki pokryją się z szarymi maksimami języka naturalnego — wyświetlony <strong>Obecny skok</strong> to złamany klucz Cezara!
+                                        Słupek naturalny i słupek szyfrogramu mają podobny kształt, ale profil szyfrogramu jest <strong>przesunięty w bok</strong> o wartość klucza. W Vigenère’a po podzieleniu szyfrogramu na <em>L</em> kolumn każda kolumna staje się osobnym szyfrem Cezara (możesz kliknąć <strong>Na wykres</strong> przy dowolnej kolumnie powyżej!).
                                     </p>
                                 </div>
                                 <div className="edu-guide-col">
-                                    <h5>Szyfr Vigenère’a i Playfair</h5>
+                                    <h5>Cały szyfrogram Vigenère’a i Playfair</h5>
                                     <p>
-                                        Wielokrotne przesunięcia (Vigenère) oraz szyfrowanie całych par liter (Playfair) powodują tzw. <em>spłaszczenie rozkładu</em> pojedynczych znaków oraz blokują prosty atak Brute Force. Żaden pojedynczy skok wykresu nie nałoży idealnie fioletowych słupków na profil języka naturalnego.
+                                        W całym szyfrogramie wielokrotne przesunięcia (Vigenère) oraz szyfrowanie par liter (Playfair) powodują <em>spłaszczenie rozkładu</em> pojedynczych znaków. Dla Vigenère’a rozwiążemy go jednak automatycznie analizą kolumnową i testem Kasiskiego/IoC, natomiast dla Playfair przestrzeń 25! blokuje Brute Force.
                                     </p>
                                 </div>
                             </div>
