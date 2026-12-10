@@ -2,8 +2,32 @@ import React, { useState } from 'react';
 
 const CIPHER_HISTORIES = {
     caesar: {
-        title: 'Historia i Kryptoanaliza: Szyfr Cezara',
+        title: 'Zasada działania i Historia: Szyfr Cezara',
         badge: 'Rzymska Starożytność',
+        howItWorks: {
+            title: 'Jak działa Szyfr Cezara? (Wyjaśnienie krok po kroku)',
+            summary:
+                'Szyfr monoalfabetyczny — każdą literę tekstu przesuwamy w alfabecie o dokładnie taką samą, stałą liczbę pozycji (klucz).',
+            content: (
+                <>
+                    <p>
+                        <strong>Szyfr Cezara</strong> to najprostszy szyfr podstawieniowy. Wyobraź sobie alfabet zapisany na okręgu: każda litera ma swój numer (w polskim alfabecie od <strong>0 dla A</strong> do <strong>31 dla Ż</strong>).
+                    </p>
+                    <div className="callout callout--info">
+                        <strong>Algorytm w 3 prostych krokach:</strong>
+                        <ol>
+                            <li>Wybierz stałą liczbę — <strong>klucz przesunięcia (k)</strong>, np. <code>k = +3</code>.</li>
+                            <li>Dla każdej litery tekstu jawnego odlicz w alfabecie <strong>k miejsc w prawo</strong> (a przy deszyfrowaniu — <strong>k miejsc w lewo</strong>).</li>
+                            <li>Jeśli dojdziesz do końca alfabetu (litera <strong>Ż</strong>), zawijasz liczenie z powrotem na początek (<strong>A</strong>) — matematycznie zapisujemy to jako resztę z dzielenia: <code>(indeks + k) mod N</code>.</li>
+                        </ol>
+                    </div>
+                    <h4>Przykład słowny (polski alfabet, klucz +3)</h4>
+                    <p>
+                        Szyfrujemy słowo <strong>KOT</strong>: litera <strong>K</strong> (przesunięta o 3: L, Ł, M) staje się <strong>M</strong>, litera <strong>O</strong> (Ó, P, R) staje się <strong>R</strong>, a <strong>T</strong> (U, W, Y) staje się <strong>Y</strong>. Otrzymujemy szyfrogram <strong>MRY</strong>. Spacje, cyfry i znaki interpunkcyjne nie należą do alfabetu, więc zostają bez zmian.
+                    </p>
+                </>
+            ),
+        },
         origin: {
             title: 'Pochodzenie i Juliusz Cezar',
             summary:
@@ -82,8 +106,32 @@ const CIPHER_HISTORIES = {
         },
     },
     vigenere: {
-        title: 'Historia i Kryptoanaliza: Szyfr Vigenère’a',
+        title: 'Zasada działania i Historia: Szyfr Vigenère’a',
         badge: 'Renesans i Złamanie w XIX w.',
+        howItWorks: {
+            title: 'Jak działa Szyfr Vigenère’a? (Wyjaśnienie krok po kroku)',
+            summary:
+                'Szyfr polialfabetyczny — zamiast jednego stałego przesunięcia używa powtarzanego słowa kluczowego, dzięki czemu każda litera może mieć inne przesunięcie.',
+            content: (
+                <>
+                    <p>
+                        <strong>Szyfr Vigenère’a</strong> to ulepszony Szyfr Cezara. Zamiast jednej liczby jako klucza podajemy <strong>słowo kluczowe</strong> (np. <code>KLUCZ</code>). Każda litera tego słowa wyznacza inne przesunięcie (jej pozycję w alfabecie: A = 0, Ą = 1, B = 2 itd.).
+                    </p>
+                    <div className="callout callout--info">
+                        <strong>Algorytm w 3 prostych krokach:</strong>
+                        <ol>
+                            <li>Zapisz słowo kluczowe cyklicznie pod kolejnymi literami wiadomości (np. <code>KLUCZKLUCZ...</code>), pomijając spacje i znaki interpunkcyjne.</li>
+                            <li>Każdą literę wiadomości zaszyfruj jak w Szyfrze Cezara, używając jako przesunięcia numeru litery klucza stojącej dokładnie pod nią: <code>(indeks_tekstu + indeks_klucza) mod N</code>.</li>
+                            <li>Przy deszyfrowaniu wykonaj operację odwrotną — odejmij indeks litery klucza: <code>(indeks_szyfrogramu - indeks_klucza) mod N</code>.</li>
+                        </ol>
+                    </div>
+                    <h4>Dlaczego to takie skuteczne?</h4>
+                    <p>
+                        Jeśli w tekście jawnym litera <strong>A</strong> pojawi się kilka razy, to pod literą klucza <strong>K</strong> zamieni się w <strong>K</strong>, a pod literą <strong>L</strong> zamieni się w <strong>L</strong>. Dzięki temu pojedyncza litera nie ma już jednego stałego odpowiednika, co „spłaszcza” wykres częstotliwości.
+                    </p>
+                </>
+            ),
+        },
         origin: {
             title: '„Szyfr nie do złamania” (Le Chiffre Indéchiffrable)',
             summary:
@@ -165,8 +213,38 @@ const CIPHER_HISTORIES = {
         },
     },
     playfair: {
-        title: 'Historia i Kryptoanaliza: Szyfr Playfair',
+        title: 'Zasada działania i Historia: Szyfr Playfair',
         badge: 'Epoka Wiktoriańska i I Wojna Światowa',
+        howItWorks: {
+            title: 'Jak działa Szyfr Playfair? (Wyjaśnienie krok po kroku)',
+            summary:
+                'Szyfr digraficzny — zamiast pojedynczych liter szyfruje całe pary znaków (digramy) przy użyciu kwadratowej siatki 5×5 zbudowanej ze słowa kluczowego.',
+            content: (
+                <>
+                    <p>
+                        <strong>Szyfr Playfair</strong> działa na parach liter. Aby zmieścić 26 liter alfabetu łacińskiego w tabeli <strong>5×5 (25 pól)</strong>, litera <strong>J</strong> jest zawsze traktowana jak <strong>I</strong>.
+                    </p>
+                    <div className="callout callout--info">
+                        <strong>Algorytm w 3 prostych krokach:</strong>
+                        <ol>
+                            <li><strong>Budowa siatki 5×5:</strong> Wpisz do tabeli unikalne litery ze słowa kluczowego (np. <code>ENIGMA</code>), a puste pola dopełnij pozostałymi literami alfabetu A–Z (bez J).</li>
+                            <li><strong>Podział tekstu na pary (digramy):</strong> Usuń spacje i podziel wiadomość na pary po 2 litery. Jeśli w parze trafią się dwie takie same litery (np. <code>SS</code> w <em>MESSAGE</em>), rozdziel je literą <strong>X</strong> (powstaje <code>SX</code>). Jeśli na końcu zostanie samotna litera, dopisz do niej <strong>X</strong> (lub <strong>Q</strong> dla pary <code>XX</code>).</li>
+                            <li><strong>Zaszyfrowanie każdej pary na siatce:</strong>
+                                <ul>
+                                    <li><em>Ten sam wiersz</em> — każdą literę zamień na sąsiada po prawej (zawijając wiersz).</li>
+                                    <li><em>Ta sama kolumna</em> — każdą literę zamień na sąsiada poniżej (zawijając kolumnę).</li>
+                                    <li><em>Prostokąt</em> — utwórz prostokąt z obu liter i zamień każdą na drugi róg w tym samym wierszu.</li>
+                                </ul>
+                            </li>
+                        </ol>
+                    </div>
+                    <h4>Deszyfrowanie</h4>
+                    <p>
+                        Przy deszyfrowaniu wykonujemy dokładnie te same kroki, tylko w wierszu przesuwamy się o 1 pole w <strong>lewo</strong>, a w kolumnie o 1 pole w <strong>górę</strong>. Reguła prostokąta jest symetryczna — działa identycznie w obie strony!
+                    </p>
+                </>
+            ),
+        },
         origin: {
             title: 'Charles Wheatstone i Baron Playfair (1854 r.)',
             summary:
@@ -246,10 +324,11 @@ const CIPHER_HISTORIES = {
 export default function CipherHistoryInfo({ cipherType = 'caesar' }) {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [openSections, setOpenSections] = useState({
+        howItWorks: true,
         origin: true,
-        vulnerability: true,
+        vulnerability: false,
         trivia: false,
-        sources: true,
+        sources: false,
     });
 
     const data = CIPHER_HISTORIES[cipherType];
@@ -270,7 +349,7 @@ export default function CipherHistoryInfo({ cipherType = 'caesar' }) {
                 onClick={() => setIsModalOpen(true)}
                 style={{ marginTop: '0.5rem', width: 'auto', minWidth: '200px' }}
             >
-                Tło historyczne
+                Zasada działania i historia
             </button>
 
             {isModalOpen && (
@@ -286,21 +365,43 @@ export default function CipherHistoryInfo({ cipherType = 'caesar' }) {
                             type="button"
                             className="modal-close-btn"
                             onClick={() => setIsModalOpen(false)}
-                            aria-label="Zamknij okno tła historycznego"
+                            aria-label="Zamknij okno edukacyjne"
                         >
                             ✖
                         </button>
 
-                        <aside className="cipher-history-panel" aria-label="Informacje historyczne i kryptoanalityczne" style={{ boxShadow: 'none', border: 'none', padding: 0 }}>
+                        <aside className="cipher-history-panel" aria-label="Zasada działania i informacje historyczne" style={{ boxShadow: 'none', border: 'none', padding: 0 }}>
                             <div className="cipher-history-panel__header" style={{ marginBottom: '1.5rem', paddingRight: '2rem' }}>
                                 <span className="badge badge--history">{data.badge}</span>
                                 <h3 className="history-panel-title" style={{ fontSize: '1.5rem', marginTop: '0.5rem' }}>{data.title}</h3>
                                 <p className="history-panel-subtitle">
-                                    Poznaj genezę, kontekst historyczny oraz matematyczne słabości stojące za tym algorytmem.
+                                    Poznaj dokładny sposób działania algorytmu krok po kroku, jego kontekst historyczny oraz matematyczne słabości.
                                 </p>
                             </div>
 
                             <div className="accordion-list">
+                                {data.howItWorks && (
+                                    <div className={`accordion-item ${openSections.howItWorks ? 'accordion-item--open' : ''}`}>
+                                        <button
+                                            type="button"
+                                            className="accordion-trigger"
+                                            onClick={() => toggleSection('howItWorks')}
+                                            aria-expanded={openSections.howItWorks}
+                                        >
+                                            <div className="accordion-title-box">
+                                                <span className="accordion-title">{data.howItWorks.title}</span>
+                                                <span className="accordion-summary">{data.howItWorks.summary}</span>
+                                            </div>
+                                            <span className="accordion-arrow">{openSections.howItWorks ? '▲' : '▼'}</span>
+                                        </button>
+                                        {openSections.howItWorks && (
+                                            <div className="accordion-body">
+                                                {data.howItWorks.content}
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
+
                                 <div className={`accordion-item ${openSections.origin ? 'accordion-item--open' : ''}`}>
                                     <button
                                         type="button"

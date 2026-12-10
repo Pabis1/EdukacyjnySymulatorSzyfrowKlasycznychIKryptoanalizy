@@ -2698,3 +2698,22 @@
   color: var(--callout-info-text);
   font-size: 0.85rem;
 }
+
+.shift-value {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.metadata-badge {
+  max-width: 100%;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.metadata-badge strong {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
